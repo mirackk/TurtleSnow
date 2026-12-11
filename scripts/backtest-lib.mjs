@@ -26,15 +26,30 @@ export function analyzeBacktest(forecasts,reports,{from,to,timezone='America/Den
   const p=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
   const end=Date.parse(p.reportedAtUTC),d=Number.isFinite(end)?day(end,timezone):null;
   if(!d||d<from||d>to)continue;
-  const problems=p.qualityIssues??[];
-  if(!Number.isFinite(p.snow24Cm)||p.snow24Cm<0||problems.includes('snow48Cm_lower_than_snow24Cm')){excluded.push({date:d,reason:'missing or inconsistent official 24h snowfall'});continue;}
-  if(strict&&!p.measurementCutoffVerified){excluded.push({date:d,reason:'measurement cutoff not independently verified'});continue;}
   // Avoid scoring overlapping updates repeatedly. Keep the latest morning
   // report per local date; revisions of the same report use last_seen_at.
   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',hourCycle:'h23'}).format(new Date(end)));
   if(hour>=12){excluded.push({date:d,reason:'not a morning report'});continue;}
   const prior=daily.get(d),seen=row.last_seen_at??row.first_seen_at??'';
   if(!prior||end>prior.end||(end===prior.end&&seen>prior.seen))daily.set(d,{p,end,seen,date:d});
+ }
+ // Select the latest morning report BEFORE checking quality. Otherwise a bad
+ // latest report silently falls back to an older, different observation window.
+ const reportQuality=[];
+ for(const [date,obs] of daily){
+  const {p}=obs, problems=p.qualityIssues??[];
+  const inconsistent=['snow48Cm','snow72Cm','snow7DaysCm'].some(k=>
+   (Number.isFinite(p[k])&&p[k]<p.snow24Cm)||problems.includes(`${k}_lower_than_snow24Cm`));
+  const revisions=reports.map(row=>typeof row.payload==='string'?JSON.parse(row.payload):row.payload)
+   .filter(r=>Number.isFinite(Date.parse(r.reportedAtUTC))&&day(Date.parse(r.reportedAtUTC),timezone)===date&&Number.isFinite(r.snow24Cm));
+  const values=revisions.map(r=>r.snow24Cm);
+  reportQuality.push({date,selectedReportAt:p.reportedAtUTC,reportVersions:revisions.length,
+   snow24RangeCm:values.length?[Math.min(...values),Math.max(...values)]:null,
+   issues:problems,measurementCutoffVerified:p.measurementCutoffVerified===true});
+  const reason=!Number.isFinite(p.snow24Cm)||p.snow24Cm<0||inconsistent
+   ?'latest morning report has missing or inconsistent official 24h snowfall'
+   :strict&&!p.measurementCutoffVerified?'measurement cutoff not independently verified':null;
+  if(reason){excluded.push({date,reportAt:p.reportedAtUTC,reason});daily.delete(date);}
  }
  const decoded=forecasts.map(row=>({...row,p:typeof row.payload==='string'?JSON.parse(row.payload):row.payload,time:Date.parse(row.captured_at)}));
  const rows=[],missing=[];
@@ -82,8 +97,10 @@ export function analyzeBacktest(forecasts,reports,{from,to,timezone='America/Den
    }
   }
  }
- return {from,to,timezone,strict,reportDays:daily.size,rows,metrics,stormTotals,missing,excluded,
-  limitations:['Report timestamp is only a provisional measurement cutoff unless verified; use --strict to exclude it.',
+ return {from,to,timezone,strict,reportDays:daily.size,rows,metrics,stormTotals,missing,excluded,reportQuality,
+  limitations:['Latest morning reports are selected before quality checks; invalid latest reports quarantine the date without falling back to older reports.',
+   'Report revision ranges are diagnostic only; inspect large changes before interpreting provisional scores.',
+   'Report timestamp is only a provisional measurement cutoff unless verified; use --strict to exclude it.',
    'Snow totals at different elevations/locations are not interchangeable. No official history is synthesized from modeled snow.',
    'Bias is prediction minus report. Negative means underprediction. Paired metrics compare the same observed days.',
    'Compare scores within a cohort only. A five-local-calendar-day policy need not cover every hour at 120h lead; raw NBM is a separate diagnostic.',

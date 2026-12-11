@@ -109,3 +109,22 @@ test('same NBM input yields independent three and five day variants',()=>{
  assert.throws(()=>applyNBM(base,nbm,5),/complete/);
  assert.deepEqual(applyNBM(base,nbm),published);
 });
+
+test('invalid latest morning quarantines date instead of reverting to old snow totals',()=>{
+ const report=(time,snow24Cm,snow48Cm,extra={})=>({payload:{reportedAtUTC:`2026-12-05T${time}Z`,snow24Cm,snow48Cm,...extra}});
+ const old=report('08:00:00',38.1,43.18);
+ const latest=report('13:00:00',40.64,38.1);
+ for(const reports of [[old,latest],[latest,old]]){
+  const r=analyzeBacktest([],reports,{from:'2026-12-05',to:'2026-12-05'});
+  assert.equal(r.reportDays,0);assert.equal(r.missing.length,0);
+  assert.match(r.excluded[0].reason,/latest morning/);
+  assert.equal(r.reportQuality[0].selectedReportAt,'2026-12-05T13:00:00Z');
+  assert.deepEqual(r.reportQuality[0].snow24RangeCm,[38.1,40.64]);
+ }
+ const valid=report('14:00:00',12.7,45.72);
+ assert.equal(analyzeBacktest([],[old,latest,valid],{from:'2026-12-05',to:'2026-12-05'}).reportDays,1);
+ // A verified older report must not replace an unverified latest report.
+ assert.equal(analyzeBacktest([],[report('08:00:00',10,20,{measurementCutoffVerified:true}),valid],{from:'2026-12-05',to:'2026-12-05',strict:true}).reportDays,0);
+ // Afternoon updates do not displace the selected morning report.
+ assert.equal(analyzeBacktest([],[valid,report('23:00:00',50,10)],{from:'2026-12-05',to:'2026-12-05'}).reportDays,1);
+});

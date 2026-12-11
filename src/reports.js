@@ -13,6 +13,7 @@ export function parseBrighton(d){
  }
  return {source:'Brighton official snow report',url:'https://www.brightonresort.com/conditions',reportedAt:d.updated,reportedAtUTC:new Date(d.updated).toISOString(),
   reportingWindow:'rolling fields; measurement cutoff not independently verified',measurementCutoffVerified:false,
+  sourceUpdatedAt:new Date(d.updated).toISOString(),sourceTimestampMeaning:'general report update; not a verified snow measurement cutoff',
   baseCm:number(l.base?.centimeters),...values,qualityIssues,
   status:['Open','Closed'].includes(d.operations?.resortStatus)?d.operations.resortStatus:'unknown'};
 }
