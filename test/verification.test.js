@@ -38,7 +38,7 @@ test('NBM outage does not block baseline refresh or invent a newer NBM result',a
   const start=Date.parse('2026-11-09T00:00:00Z')/1000-offset*3600;
   return Response.json({timezone:zone,utc_offset_seconds:offset*3600,daily:{time:Array.from({length:23},(_,i)=>start+i*86400),...Object.fromEntries(['snowfall_sum','temperature_2m_max','temperature_2m_min','wind_speed_10m_max'].map(k=>[k,Array(23).fill(1)]))},hourly:{time:Array.from({length:23*24},(_,i)=>start+i*3600),...Object.fromEntries(['snowfall','temperature_2m','wind_speed_10m','wind_gusts_10m','precipitation_probability'].map(k=>[k,Array(23*24).fill(1)]))}});
  },()=>stamp);
- assert.equal(calls,17);assert.ok(results.every(r=>r.status==='fulfilled'));assert.equal(m.get('forecast:brighton').updatedAt,stamp.toISOString());assert.equal(m.get('forecast:brighton').snowSource.pilotUnavailable,true);
+ assert.equal(calls,19);assert.ok(results.every(r=>r.status==='fulfilled'));assert.equal(m.get('forecast:brighton').updatedAt,stamp.toISOString());assert.equal(m.get('forecast:brighton').snowSource.pilotUnavailable,true);
 });
 test('official totals preserve fractional inch precision and flag contradictory fields',()=>{
  const d={name:'Brighton',updated:'2026-11-16T11:55:26Z',currentConditions:{resortLocations:{location:[{name:'Brighton',snow24Hours:{inches:'0'},snow48Hours:{inches:'5'},snow72Hours:{inches:'0'},snow7Days:{inches:'5'}}]}}};

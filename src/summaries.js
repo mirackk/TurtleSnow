@@ -1,7 +1,8 @@
 import { weatherStore } from './weather-store.js';
 import {resorts} from '../dist/resorts.js';
 export const DAILY_SUMMARY_LIMIT=32;
-export function summaryBatch(index){return Object.keys(resorts).sort().slice(index*8,(index+1)*8)}
+// Cover the whole catalog in two batches while retaining the daily AI budget.
+export function summaryBatch(index){const keys=Object.keys(resorts).sort(),size=Math.ceil(keys.length/2);return keys.slice(index*size,(index+1)*size)}
 export const MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 export function validateSummary(raw,officialStatus='unknown'){
  let d=typeof raw==='string'?JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,'')):raw;

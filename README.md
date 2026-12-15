@@ -4,11 +4,11 @@ Website: https://turtlesnow.snowcast.workers.dev
 
 Source: https://github.com/mirackk/TurtleSnow
 
-Public, login-free 15-day snow forecasts for sixteen US resorts, with Chinese and English UI. Existing dark responsive UI preserved from Sites commit `21871e1efdfc8c2d50ee6d1f5e14c80ac8f24583`.
+Public, login-free 15-day snow forecasts for eighteen US resorts, with Chinese and English UI. Existing dark responsive UI preserved from Sites commit `21871e1efdfc8c2d50ee6d1f5e14c80ac8f24583`.
 
 ## Data flow
 
-Cloudflare Cron (`0 * * * *`, UTC hourly) → sixteen Open-Meteo requests (at most three concurrent) → shared D1 snapshots → `/api/forecast?resort=brighton|alta` → browser.
+Cloudflare Cron (`0 * * * *`, UTC hourly) → eighteen Open-Meteo requests (at most three concurrent) → shared D1 snapshots → `/api/forecast?resort=brighton|alta` → browser.
 
 Visitors and the refresh button only read D1. No upstream calls occur in HTTP request handlers. Each resort retains its last valid snapshot indefinitely if refresh fails. `updatedAt` is the last successful fetch time, `lastAttemptAt` the latest attempt. The UI formats timestamps in the selected resort’s local timezone including daylight saving time and warns when a refresh failed or data is older than 90 minutes. Source timestamps are retained when snapshots are migrated or read.
 
@@ -113,7 +113,7 @@ Apply weather migrations using `wrangler d1 migrations apply turtlesnow-weather 
 ### Sixteen-resort catalog
 Added Arapahoe Basin, Aspen Snowmass, Big Sky, Jackson Hole, Mount Snow, Okemo and Snowbasin. Aspen Snowmass uses an explicitly labeled Snowmass forecast point, not a forecast averaged over all four Aspen mountains. New elevations are representative model heights, not official snow stakes. Official base/new-snow feeds remain connected only for Brighton/Alta; missing metrics are not invented for new resorts.
 
-Weather refreshes all sixteen resorts hourly with three requests in flight. AI runs in two non-overlapping alphabetical batches of eight, five minutes apart, every twelve hours; the shared daily claim cap is 32, with one attempt per resort per twelve-hour slot. Output remains capped at 1,000 tokens and fact inputs bounded. This is expected to fit the daily free AI allowance under normal use, but other account workloads share quotas. No paid upgrade is enabled.
+Weather refreshes all eighteen resorts hourly with three requests in flight. AI runs in two non-overlapping alphabetical batches of eight, five minutes apart, every twelve hours; the shared daily claim cap is 32, with one attempt per resort per twelve-hour slot. Output remains capped at 1,000 tokens and fact inputs bounded. This is expected to fit the daily free AI allowance under normal use, but other account workloads share quotas. No paid upgrade is enabled.
 
 
 ## November 16: Brighton NBM pilot and reproducible verification
@@ -122,7 +122,7 @@ Pipeline version `2026-11-16-nbm-pilot-v1`. The `SNOW_PILOT=brighton-nbm-v1` var
 
 Brighton's official 7-day total now appears separately from the explicitly modeled daily history chart; these windows need not match. Official inches retain precision (5in = 12.7cm), source timestamps and retrieval timestamps remain distinct, and contradictory rolling fields are flagged. Reports older than 36h are marked old even if just fetched. AI summaries from the old Brighton pipeline are not displayed until regenerated at the normal 12h slot; rule fallback uses the current forecast.
 
-Apply `weather-migrations/0002_verification_archive.sql` before deploying. Hourly jobs batch snapshot/cache writes into the same D1 transaction. `forecast_archive` saves every successful hourly daily forecast for all sixteen resorts. Brighton additionally saves hourly snow/precipitation/rain/showers/temperature for baseline, published, and available raw NBM variants, with captured availability timestamps, requested/grid point coordinates, pipeline version and explicit unknown model initialization time. It never pretends that fetching an API response is the model initialization time. `report_archive` deduplicates unchanged source reports, preserves corrected versions by hash, and retains first/last seen timestamps. No public archive/admin endpoint exists. Visitors still only read snapshots; the pilot adds **one scheduled Open-Meteo request/hour**, not one per visitor. Model/variable weighting applies to upstream quotas.
+Apply `weather-migrations/0002_verification_archive.sql` before deploying. Hourly jobs batch snapshot/cache writes into the same D1 transaction. `forecast_archive` saves every successful hourly daily forecast for all eighteen resorts. Brighton additionally saves hourly snow/precipitation/rain/showers/temperature for baseline, published, and available raw NBM variants, with captured availability timestamps, requested/grid point coordinates, pipeline version and explicit unknown model initialization time. It never pretends that fetching an API response is the model initialization time. `report_archive` deduplicates unchanged source reports, preserves corrected versions by hash, and retains first/last seen timestamps. No public archive/admin endpoint exists. Visitors still only read snapshots; the pilot adds **one scheduled Open-Meteo request/hour**, not one per visitor. Model/variable weighting applies to upstream quotas.
 
 The midnight UTC job removes archive records older than 60 days. Compact payloads omit full histories and most hourly fields outside Brighton, keeping the initial 16-resort pilot comfortably below a 500MB D1 database under expected payload sizes. Check actual storage before expanding hourly archiving to more resorts. No paid service/plan was enabled; quota exhaustion uses existing fallback paths. `scripts/seed-cache.mjs` now uses the same archive writers for initial live seeding and does not backdate snapshots.
 
@@ -150,3 +150,9 @@ Each successful Brighton cycle can now store `nbm-five-day-shadow-v1`, a candida
 The same backtest command now checks 24, 48, 72, 96 and 120 hours ahead of the report cutoff. Compare MAE and signed bias within each named cohort only; each cohort pairs the same report date and forecast capture time. The three-way cohort includes baseline, published and five-day candidate. Snow miss and false-alarm counts use a 0.5 cm threshold. Consecutive snowy-report totals require complete three-way coverage and are diagnostic; verify report-window continuity. Five local dates are not necessarily 120 NBM hours measured from capture. Missing samples and unverified official cutoffs remain visible.
 
 The page's expandable overnight view groups the existing forecast from previous 18:00 to current 18:00 local time (split at 06:00). It does not change the main calendar-day totals and does not substitute missing hours with zero.
+
+### Idaho expansion (2026-12-15)
+
+Bogus Basin: representative on-mountain point 43.764, -116.102 at 2,100 m. Sun Valley: Bald Mountain point 43.604, -114.405 at 2,700 m. Both use America/Boise; these are forecast points, not claimed official snow stakes.
+
+18 hourly Best Match requests plus the existing Brighton NBM request: 456 HTTP requests/day, before Open-Meteo variable/time-range weighting. Visitors read shared D1 cache only. No paid API or plan change. AI remains capped at 32 generations/day across the catalog; with 18 resorts not every resort receives two AI refreshes daily, and cached/rule-based summaries remain available. Two scheduled batches cover all resorts.
