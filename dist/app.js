@@ -63,6 +63,16 @@ function renderHistory(){
  $('history-badge').textContent=official?t('官方累计 · 下图为模型估算','Official total · Modeled daily chart'):t('截至昨日 · 雪场当地时间','Through yesterday · Resort local time');
  $('history-label').textContent=t('7 天累计新增降雪','7-day snowfall total');
  $('history-note').textContent=t('历史天气模型估算（归档预报），不是雪场实测或现有积雪厚度；仅统计所示日期的 7 个完整自然日，不含今天。','Historical model estimates (archived forecasts), not resort measurements or current snow depth. Covers the seven complete local calendar days shown, excluding today.');
+ if(key==='brighton' && data?.report){
+  const days=data.reportDays??[],max=Math.max(1,...days.map(d=>d.cm??0));
+  $('history-badge').textContent=t('雪场报告 · 按发布日期','Resort reports · By report date');
+  $('history-label').textContent=t('雪场报告 · 过去 7 天','Resort-reported · Past 7 days');
+  $('history-total').textContent=official?snow(official.total):'—';
+  $('history-range').textContent=(days.length?date(days[0].day)+' – '+date(days.at(-1).day):t('逐日报告暂不可用','Daily reports unavailable'))+(data.report.stale?t(' · 旧报告',' · Older report'):'');
+  $('history-note').textContent=t('每根柱表示当天雪场发布的过去 24 小时降雪，含当天报告。缺报显示 —。官方七天累计单独发布，可能因统计时段或修订而不同。','Each bar shows the prior 24 hours of snow as reported on that date, including today’s report when available. Missing reports show —. The resort’s separate weekly total can differ due to timing or revisions.');
+  $('history-days').innerHTML=days.map(({day,cm})=>`<div class="history-day" aria-label="${day} ${t('雪场报告过去 24 小时','Resort-reported 24h')} ${cm===null?'—':snow(cm)}"><div class="history-bar-space"><span class="bar-value">${cm===null?'—':num(cm)}</span><div class="history-bar" style="height:${cm===null?0:Math.max(3,cm/max*64)}px"></div></div><div class="weekday">${weekday(day)}</div><div class="date">${date(day)}</div></div>`).join('');
+  return;
+ }
  const h=data?.history?.daily;
  if(!h||h.time?.length!==7||h.snowfall_sum?.length!==7||!h.snowfall_sum.every(Number.isFinite)){
   $('history-total').textContent='—';$('history-range').textContent=t('历史数据暂不可用','Historical data unavailable');$('history-days').replaceChildren();return;

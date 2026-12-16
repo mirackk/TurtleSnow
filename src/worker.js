@@ -91,14 +91,15 @@ export default {
     const key = url.searchParams.get('resort') || 'brighton';
     if (!Object.hasOwn(resorts, key)) return Response.json({ error: 'Unknown resort' }, { status: 400, headers });
     // Visitors only read shared storage. They never trigger upstream calls.
-    const [forecast, savedStatus, summary, report, reportStatus] = await Promise.all([
+    const [forecast, savedStatus, summary, report, reportStatus, week] = await Promise.all([
       weatherStore(env).get(`forecast:${key}`, 'json'), weatherStore(env).get(`status:${key}`, 'json'),
-      weatherStore(env).get(`summary:${key}`, 'json'), weatherStore(env).get(`report:${key}`, 'json'), weatherStore(env).get(`report-status:${key}`, 'json')
+      weatherStore(env).get(`summary:${key}`, 'json'), weatherStore(env).get(`report:${key}`, 'json'), weatherStore(env).get(`report-status:${key}`, 'json'),
+      key==='brighton'?weatherStore(env).get('report-week:brighton','json').catch(()=>null):null
     ]);
     if (!forecast) return Response.json({ error: 'Forecast not initialized' }, { status: 503, headers: { ...headers, 'Retry-After': '300' } });
     const status = savedStatus && Date.parse(savedStatus.attemptedAt)>Date.parse(forecast.updatedAt) ? savedStatus : {attemptedAt:forecast.updatedAt,ok:true};
     const stale = Date.now() - Date.parse(forecast.updatedAt) > 90 * 60 * 1000 || status?.ok === false;
-    return Response.json({ ...forecast, summary, report: report ? {...report, stale: reportStatus?.ok === false || Date.now()-Date.parse(report.fetchedAt)>2*3600000 || (report.reportedAtUTC && Date.now()-Date.parse(report.reportedAtUTC)>36*3600000)} : null, stale, lastAttemptAt: status?.attemptedAt || null, lastRefreshOk: status?.ok ?? null }, { headers });
+    return Response.json({ ...forecast, summary, reportDays: week && week.anchor===report?.reportedAtUTC ? week.days : null, report: report ? {...report, stale: reportStatus?.ok === false || Date.now()-Date.parse(report.fetchedAt)>2*3600000 || (report.reportedAtUTC && Date.now()-Date.parse(report.reportedAtUTC)>36*3600000)} : null, stale, lastAttemptAt: status?.attemptedAt || null, lastRefreshOk: status?.ok ?? null }, { headers });
   },
   async scheduled(controller, env, ctx) {
     if (controller.cron === '30 */12 * * *' || controller.cron === '35 */12 * * *') { await refreshSummaries(env,()=>new Date(),summaryBatch(controller.cron.startsWith('30')?0:1)); return; }

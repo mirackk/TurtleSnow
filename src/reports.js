@@ -24,7 +24,34 @@ export function parseAlta(html){
 function convert(n){const v=number(n,600);return v===null?null:Math.round(v*2.54*10)/10}
 export async function refreshReports(env,fetcher=fetch,now=()=>new Date()){
  for(const [key,url,parser] of [['brighton',brightonURL,parseBrighton],['alta','https://www.alta.com/weather',parseAlta]]){
-  try{const r=await fetcher(url,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Report unavailable');const report=parser(key==='brighton'?await r.json():await r.text());await saveReport(env,key,{...report,fetchedAt:now().toISOString()});}
+  try{const r=await fetcher(url,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Report unavailable');const report=parser(key==='brighton'?await r.json():await r.text());await saveReport(env,key,{...report,fetchedAt:now().toISOString()});
+   if(key==='brighton'&&env.WEATHER_DB)await cacheWeek(env,report.reportedAtUTC).catch(()=>console.error('Brighton report history unavailable'));
+  }
   catch{await weatherStore(env).put('report-status:'+key,JSON.stringify({ok:false}));console.error('Official report refresh failed: '+key)}
  }
+}
+
+// Report dates label rolling observations, not midnight-to-midnight totals.
+export function reportWeek(rows,anchor){
+ const local=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Denver',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+ const parts=stamp=>Object.fromEntries(local.formatToParts(new Date(stamp)).map(p=>[p.type,p.value]));
+ const date=p=>[p.year,p.month,p.day].join('-');
+ const last=date(parts(anchor)), latest=new Map();
+ for(const row of rows){
+  const p=JSON.parse(row.payload), stamp=p.reportedAtUTC;
+  if(!Number.isFinite(Date.parse(stamp))||Date.parse(stamp)>Date.parse(anchor))continue;
+  const t=parts(stamp);
+  if(+t.hour<5)continue; // Overnight operations updates often repeat yesterday's report.
+  latest.set(date(t),p);
+ }
+ return Array.from({length:7},(_,i)=>{
+  const day=new Date(Date.parse(last)-(6-i)*86400000).toISOString().slice(0,10);
+  const p=latest.get(day),v=p?.snow24Cm;
+  return {day,cm:Number.isFinite(v)&&v>=0?v:null,reportedAt:p?.reportedAtUTC??null,issues:p?.qualityIssues??[]};
+ });
+}
+export const weekSQL="SELECT payload FROM report_archive WHERE resort='brighton' AND reported_at>=? ORDER BY reported_at,last_seen_at";
+export async function cacheWeek(env,anchor){
+ const {results}=await env.WEATHER_DB.prepare(weekSQL).bind(new Date(Date.parse(anchor)-8*86400000).toISOString()).all();
+ await weatherStore(env).put('report-week:brighton',JSON.stringify({anchor,days:reportWeek(results,anchor)}));
 }

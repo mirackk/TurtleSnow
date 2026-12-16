@@ -128,3 +128,11 @@ test('invalid latest morning quarantines date instead of reverting to old snow t
  // Afternoon updates do not displace the selected morning report.
  assert.equal(analyzeBacktest([],[valid,report('23:00:00',50,10)],{from:'2026-12-05',to:'2026-12-05'}).reportDays,1);
 });
+
+test('Brighton report date bars preserve revisions, missing days and real zero',async()=>{
+ const {reportWeek}=await import('../src/reports.js');
+ const row=(t,v)=>({payload:JSON.stringify({reportedAtUTC:'2026-12-'+t+'Z',snow24Cm:v})});
+ const days=reportWeek([row('12T16:00',0),row('13T08:00',0),row('15T13:00',5),row('15T16:00',2.54),row('16T13:00',17.78)],'2026-12-16T13:00Z');
+ assert.deepEqual(days.map(d=>d.cm),[null,null,0,null,null,2.54,17.78]);
+ assert.equal(days.at(-1).day,'2026-12-16');
+});
